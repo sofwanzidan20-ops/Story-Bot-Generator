@@ -1,0 +1,5 @@
+{
+  "name": "Story Bot Generator",
+  "description": "An application to generate a 4-panel storyboard from a short story using the Gemini API.",
+  "requestFramePermissions": []
+}
