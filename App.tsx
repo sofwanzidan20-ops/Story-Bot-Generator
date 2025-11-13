@@ -1,13 +1,16 @@
-
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { analyzeStoryForScenes, generateImageForScene } from './services/geminiService';
 import { StoryboardImage } from './types';
 
+// FIX: The global declaration for `window.aistudio` is removed as it conflicts with an existing global type.
+// The TypeScript compiler error "Property 'aistudio' must be of type 'AIStudio'" suggests
+// that `window.aistudio` is already typed, likely in a project-wide `d.ts` file.
+
 // Helper component for displaying loading states
-const LoadingSpinner: React.FC = () => (
+const LoadingSpinner: React.FC<{ text?: string }> = ({ text = "Generating storyboard..."}) => (
   <div className="flex items-center justify-center p-4">
     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500"></div>
-    <p className="ml-3 text-gray-700">Generating storyboard...</p>
+    <p className="ml-3 text-gray-700">{text}</p>
   </div>
 );
 
@@ -25,6 +28,38 @@ function App() {
   const [storyboardImages, setStoryboardImages] = useState<StoryboardImage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [isKeyReady, setIsKeyReady] = useState<boolean>(false);
+  const [checkingKeystatus, setCheckingKeyStatus] = useState<boolean>(true);
+
+  useEffect(() => {
+    const checkApiKey = async () => {
+      try {
+        if (window.aistudio && await window.aistudio.hasSelectedApiKey()) {
+          setIsKeyReady(true);
+        }
+      } catch (e) {
+        console.error("Error checking for API key", e);
+        setError("Could not verify API key status. Please refresh the page.");
+      } finally {
+        setCheckingKeyStatus(false);
+      }
+    };
+    checkApiKey();
+  }, []);
+
+  const handleSelectKey = async () => {
+    setError(null);
+    try {
+      if (window.aistudio) {
+        await window.aistudio.openSelectKey();
+        // Optimistically assume key is selected to avoid race conditions
+        setIsKeyReady(true);
+      }
+    } catch (e) {
+      console.error("Error opening select key dialog", e);
+      setError("Could not open API key selection. Please try again.");
+    }
+  };
 
   const handleGenerateStoryboard = useCallback(async () => {
     setError(null);
@@ -59,11 +94,16 @@ function App() {
 
     } catch (err) {
       console.error('Overall storyboard generation error:', err);
-      setError(`Failed to generate storyboard: ${(err as Error).message}`);
+      if ((err as Error).message.includes('Requested entity was not found')) {
+        setError("Your API key is invalid. Please select a new one.");
+        setIsKeyReady(false); // Reset key state to show selection screen again
+      } else {
+        setError(`Failed to generate storyboard: ${(err as Error).message}`);
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [storyInput]); // Recreate if storyInput changes
+  }, [storyInput]);
 
   const handleDownloadAll = useCallback(() => {
     if (storyboardImages.length === 0) return;
@@ -81,6 +121,46 @@ function App() {
       document.body.removeChild(link);
     });
   }, [storyboardImages]);
+
+  if (checkingKeystatus) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner text="Checking API key status..."/>
+      </div>
+    );
+  }
+
+  if (!isKeyReady) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-gray-100">
+        <div className="w-full max-w-lg bg-white shadow-2xl rounded-lg p-8 text-center space-y-6">
+          <h1 className="text-3xl font-bold text-gray-800">API Key Required</h1>
+          <p className="text-gray-600">
+            To generate storyboards, this application needs access to the Gemini API. Please select an API key to continue. Project access and billing are managed through your Google Cloud project.
+          </p>
+          <button
+            className="w-full bg-indigo-600 text-white font-bold py-3 px-6 rounded-md transition duration-300 ease-in-out transform hover:scale-105 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 text-xl"
+            onClick={handleSelectKey}
+          >
+            Select API Key
+          </button>
+          <p className="text-sm text-gray-500">
+            For more information on billing, see the{' '}
+            <a
+              href="https://ai.google.dev/gemini-api/docs/billing"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-indigo-600 hover:underline"
+            >
+              Gemini API billing documentation
+            </a>.
+          </p>
+          {error && <ErrorMessage message={error} />}
+        </div>
+      </div>
+    );
+  }
+
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-gray-100">
