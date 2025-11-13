@@ -8,10 +8,6 @@ import { StoryboardImage } from '../types';
  * @returns An instance of GoogleGenAI.
  */
 const getGenAIClient = () => {
-  // Ensure the API key is accessed at the point of client initialization.
-  if (!process.env.API_KEY) {
-    throw new Error("API_KEY is not defined. Please ensure it's set in the environment.");
-  }
   return new GoogleGenAI({ apiKey: process.env.API_KEY });
 };
 
